@@ -148,7 +148,7 @@ namespace detail
 #endif // PSI_ERR_FALLIBLE_RESULT_SANITIZER
 
 template <class Result, class Error>
-class [[ clang::trivial_abi ]] fallible_result
+class [[ PSI_ERR_TRIVIAL_ABI ]] fallible_result
 {
 public:
     template <typename ... T>
@@ -251,7 +251,7 @@ template <class Error> using possible      = fallible_result<void, Error>;
 template <class Error> using fallible_with = fallible_result<void, Error>;
 
 template <class Error>
-class [[ clang::trivial_abi ]] fallible_result<void, Error> //...mrmlj...kill the duplication...
+class [[ PSI_ERR_TRIVIAL_ABI ]] fallible_result<void, Error> //...mrmlj...kill the duplication...
 {
 public:
     using result = result_or_error<void, Error>;

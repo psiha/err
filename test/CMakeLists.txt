@@ -19,3 +19,22 @@ endif()
 add_executable( err_exception_test exception_test.cpp )
 target_link_libraries( err_exception_test PRIVATE psi_err )
 add_test( NAME err_exception_test COMMAND err_exception_test )
+
+# The headers must be free of warnings (unknown attributes, ignored calling conventions) under the
+# strictest settings a consumer is likely to use.
+add_executable( err_warning_free_test exception_test.cpp )
+target_link_libraries( err_warning_free_test PRIVATE psi_err )
+if ( MSVC ) # clang-cl too: there "-Wall" means -Weverything
+    target_compile_options( err_warning_free_test PRIVATE /W4 /WX )
+else()
+    target_compile_options( err_warning_free_test PRIVATE -Wall -Wextra -Werror )
+endif()
+add_test( NAME err_warning_free_test COMMAND err_warning_free_test )
+
+# The opt-in misuse check keeps working (Debug builds only).
+if ( NOT CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel|RelWithDebInfo)$" AND NOT CMAKE_CONFIGURATION_TYPES )
+    add_executable( err_sanitizer_test exception_test.cpp )
+    target_link_libraries( err_sanitizer_test PRIVATE psi_err )
+    target_compile_definitions( err_sanitizer_test PRIVATE PSI_ERR_FALLIBLE_RESULT_SANITIZER=1 )
+    add_test( NAME err_sanitizer_test COMMAND err_sanitizer_test )
+endif()
