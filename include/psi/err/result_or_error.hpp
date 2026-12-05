@@ -34,6 +34,19 @@ namespace psi::err
 #   define PSI_RELEASE_FORCEINLINE
 #endif
 
+// Compiler-specific attributes, only where the compiler knows them (an unknown attribute is a
+// warning, an error under -Werror).
+#if defined( __has_cpp_attribute ) && __has_cpp_attribute( clang::trivial_abi )
+#   define PSI_ERR_TRIVIAL_ABI clang::trivial_abi
+#else
+#   define PSI_ERR_TRIVIAL_ABI
+#endif
+#if defined( __has_cpp_attribute ) && __has_cpp_attribute( gnu::pure )
+#   define PSI_ERR_PURE [[ gnu::pure ]]
+#else
+#   define PSI_ERR_PURE
+#endif
+
 struct no_err_t {};
 inline no_err_t constexpr no_err    = {};
 inline no_err_t constexpr success   = {};
@@ -68,7 +81,7 @@ template <class Result, class Error>
 class fallible_result;
 
 template <class Result, class Error>
-class [[ nodiscard, clang::trivial_abi ]] result_or_error
+class [[ nodiscard, PSI_ERR_TRIVIAL_ABI ]] result_or_error
 {
 public:
     /// \note Be liberal with the constructor argument type in order to allow
@@ -135,8 +148,8 @@ BOOST_OPTIMIZE_FOR_SIZE_END()
     //operator Result       & ()       noexcept { return result(); }
     //operator Result const & () const noexcept { return result(); }
 
-    [[ gnu::pure ]]   bool inspected() BOOST_RESTRICTED_THIS const noexcept {                    return BOOST_LIKELY( inspected_ ); }
-    [[ gnu::pure ]]   bool succeeded() BOOST_RESTRICTED_THIS const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
+    PSI_ERR_PURE      bool inspected() BOOST_RESTRICTED_THIS const noexcept {                    return BOOST_LIKELY( inspected_ ); }
+    PSI_ERR_PURE      bool succeeded() BOOST_RESTRICTED_THIS const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
     explicit operator bool          () BOOST_RESTRICTED_THIS const noexcept {                    return succeeded()               ; }
 
     Result && assume_succeeded() && noexcept { BOOST_ASSUME( succeeded() ); return std::move( result() ); }
@@ -246,7 +259,7 @@ private: friend class fallible_result<Result, Error>;
 
 template <class Result, class Error>
 requires compressed_result_error_variant<Result, Error>
-class [[ nodiscard, clang::trivial_abi ]] result_or_error<Result, Error>
+class [[ nodiscard, PSI_ERR_TRIVIAL_ABI ]] result_or_error<Result, Error>
 {
 public:
     template <typename Source>
@@ -275,8 +288,8 @@ public:
     Result       & result()       noexcept { BOOST_ASSERT_MSG( inspected() &&  *this, "Querying the result of a (possibly) failed operation."   ); return result_; }
     Result const & result() const noexcept { return const_cast<result_or_error &>( *this ).result(); }
 
-    [[ gnu::pure ]]   bool inspected() const noexcept {                    return BOOST_LIKELY(                    inspected_ ); }
-    [[ gnu::pure ]]   bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( static_cast<bool>( result_ )  ); }
+    PSI_ERR_PURE      bool inspected() const noexcept {                    return BOOST_LIKELY(                    inspected_ ); }
+    PSI_ERR_PURE      bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( static_cast<bool>( result_ )  ); }
     explicit operator bool          () const noexcept {                    return succeeded()                                  ; }
 
     Result && assume_succeeded() && noexcept { BOOST_ASSUME( succeeded() ); return std::move( result() ); }
@@ -350,7 +363,7 @@ template <class Error>
 using void_or_error = result_or_error<void, Error>;
 
 template <class Error>
-class [[ nodiscard, clang::trivial_abi ]] result_or_error<void, Error>
+class [[ nodiscard, PSI_ERR_TRIVIAL_ABI ]] result_or_error<void, Error>
 {
 public:
     template <typename Source>
@@ -381,8 +394,8 @@ public:
     BOOST_ATTRIBUTES( BOOST_COLD )
     Error const & error() const noexcept { BOOST_ASSERT_MSG( inspected() && !*this, "Querying the error of a (possibly) succeeded operation." ); return error_; }
 
-    [[ gnu::pure ]]   bool inspected() const noexcept {                    return BOOST_LIKELY( inspected_ ); }
-    [[ gnu::pure ]]   bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
+    PSI_ERR_PURE      bool inspected() const noexcept {                    return BOOST_LIKELY( inspected_ ); }
+    PSI_ERR_PURE      bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
     explicit operator bool          () const noexcept {                    return succeeded()               ; }
 
     void assume_succeeded() && noexcept { BOOST_ASSUME( succeeded() ); }
