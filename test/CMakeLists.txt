@@ -15,3 +15,7 @@ if ( NOT WIN32 )
     add_dependencies( err_unload_test err_unload_module )
     add_test( NAME err_unload_test COMMAND err_unload_test $<TARGET_FILE:err_unload_module> )
 endif()
+
+add_executable( err_exception_test exception_test.cpp )
+target_link_libraries( err_exception_test PRIVATE psi_err )
+add_test( NAME err_exception_test COMMAND err_exception_test )

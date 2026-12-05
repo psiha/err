@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <cstring>  // needed for std::strlen
 #include <stdexcept>
+#include <system_error>
 //------------------------------------------------------------------------------
 namespace psi::err
 {
@@ -95,34 +96,10 @@ inline thread_local std::uint8_t last_win32_error::instance_counter( 0 );
 
 
 inline BOOST_ATTRIBUTES( BOOST_COLD )
-std::runtime_error make_exception( last_win32_error const error )
+std::system_error make_exception( last_win32_error const error )
 {
-    using namespace boost::winapi;
-
     BOOST_ASSERT_MSG( error.value != last_win32_error::no_error, "Throwing on no error?" );
-
-    char message[ 128 ];
-    auto const message_length
-    (
-        ::FormatMessageA
-        (
-            FORMAT_MESSAGE_FROM_SYSTEM_ | FORMAT_MESSAGE_IGNORE_INSERTS_,
-            nullptr, error.value, 0, message, _countof( message ), 0
-        )
-    );
-#ifdef __clang__
-#   pragma clang diagnostic push
-#   pragma clang diagnostic ignored "-Wassume"
-#endif
-    BOOST_ASSUME( message_length                           );
-#ifndef _MSC_VER // VS 17.10.0 MSVC ICE
-    BOOST_ASSUME( std::strlen( message ) == message_length );
-#endif
-#ifdef __clang__
-#   pragma clang diagnostic pop
-#endif
-
-    return std::runtime_error( message );
+    return std::system_error( std::error_code( static_cast<int>( error.value ), std::system_category() ) );
 }
 
 BOOST_OPTIMIZE_FOR_SIZE_END()
