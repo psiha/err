@@ -21,6 +21,18 @@
 #include <boost/assert.hpp>
 #include <boost/config.hpp>
 
+// The Debug-only misuse check (live and inspected fallible_results per thread) keeps its state in
+// a header-defined thread-local variable. That ties every module that uses fallible_result to its
+// process: a macOS dylib containing a thread-local variable is never unloaded, and with GCC on
+// Linux the variable's unique symbol keeps the shared library mapped. So the check is opt-in:
+// define PSI_ERR_FALLIBLE_RESULT_SANITIZER to 1 in a Debug build of an executable that wants it.
+#ifndef PSI_ERR_FALLIBLE_RESULT_SANITIZER
+#   define PSI_ERR_FALLIBLE_RESULT_SANITIZER 0
+#endif
+#if PSI_ERR_FALLIBLE_RESULT_SANITIZER && defined( NDEBUG )
+#   error "PSI_ERR_FALLIBLE_RESULT_SANITIZER needs a Debug build (it is the Debug-only misuse check)."
+#endif
+
 #ifndef NDEBUG
 #include <exception>
 #ifdef __APPLE__
@@ -97,7 +109,7 @@ namespace psi::err
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#ifndef NDEBUG
+#if PSI_ERR_FALLIBLE_RESULT_SANITIZER
 namespace detail
 {
     struct fallible_result_sanitizer
@@ -133,7 +145,7 @@ namespace detail
 
     inline BOOST_THREAD_LOCAL_POD fallible_result_sanitizer fallible_result_sanitizer::singleton;
 } // namespace detail
-#endif // NDEBUG
+#endif // PSI_ERR_FALLIBLE_RESULT_SANITIZER
 
 template <class Result, class Error>
 class [[ clang::trivial_abi ]] fallible_result
@@ -143,9 +155,9 @@ public:
     fallible_result( T && __restrict ... argument ) noexcept( std::is_nothrow_constructible<result_or_error<Result, Error>, T &&...>::value )
         : result_or_error_( std::forward<T>( argument )... )
     {
-    #ifndef NDEBUG
+    #if PSI_ERR_FALLIBLE_RESULT_SANITIZER
         detail::fallible_result_sanitizer::add_instance();
-    #endif // NDEBUG
+    #endif
         BOOST_ASSUME( !result_or_error_.inspected_ );
     }
 
@@ -154,9 +166,9 @@ public:
     BOOST_ATTRIBUTES( BOOST_MINSIZE ) PSI_RELEASE_FORCEINLINE
     ~fallible_result() noexcept( false )
     {
-    #ifndef NDEBUG
+    #if PSI_ERR_FALLIBLE_RESULT_SANITIZER
         detail::fallible_result_sanitizer::remove_instance( result_or_error_.inspected_ );
-    #endif // NDEBUG
+    #endif
         result_or_error_.throw_if_uninspected_error();
         BOOST_ASSUME( result_or_error_.inspected_ );
     }
@@ -196,9 +208,9 @@ private:
     fallible_result( fallible_result && __restrict other ) noexcept( std::is_nothrow_move_constructible<result_or_error<Result, Error>>::value )
         : result_or_error_( std::move( std::move( other ).as_result_or_error() ) )
     {
-#   ifndef NDEBUG
+#   if PSI_ERR_FALLIBLE_RESULT_SANITIZER
         detail::fallible_result_sanitizer::add_instance();
-#   endif // NDEBUG
+#   endif
         BOOST_ASSUME( other.result_or_error_.inspected_ == true  );
         BOOST_ASSUME( this->result_or_error_.inspected_ == false );
     }
@@ -249,22 +261,26 @@ public:
     fallible_result( T && __restrict ... argument ) noexcept( std::is_nothrow_constructible<result, T && ...>::value )
         : void_or_error_( std::forward<T>( argument )... )
     {
+#   if PSI_ERR_FALLIBLE_RESULT_SANITIZER
         BOOST_ASSERT_MSG
         (
             detail::fallible_result_sanitizer::singleton.live_void_instance_counter++ == 0,
             "More than one fallible_result<void> instance detected"
         );
+#   endif
         BOOST_ASSUME( !void_or_error_.inspected_ );
     }
 
     BOOST_OPTIMIZE_FOR_SIZE_BEGIN() PSI_RELEASE_FORCEINLINE
     ~fallible_result() noexcept( false )
     {
+#   if PSI_ERR_FALLIBLE_RESULT_SANITIZER
         BOOST_ASSERT_MSG
         (
             detail::fallible_result_sanitizer::singleton.live_void_instance_counter-- == 1 + moved_from_,
             "More than one fallible_result<void> instance detected"
         );
+#   endif
         void_or_error_.throw_if_uninspected_error();
         BOOST_ASSUME( void_or_error_.inspected_ );
     }
@@ -289,11 +305,13 @@ private: // see not for propagate()
 #   ifndef NDEBUG
         BOOST_ASSERT( !other.moved_from_ );
         other.moved_from_ = true;
+#   if PSI_ERR_FALLIBLE_RESULT_SANITIZER
         BOOST_ASSERT_MSG
         (
             detail::fallible_result_sanitizer::singleton.live_void_instance_counter++ == /*other destructor yet has to be called*/1,
             "More than one fallible_result<void> instance detected"
         );
+#   endif
 #   endif
         BOOST_ASSUME( !void_or_error_.inspected_ );
     }
