@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <cstring>
 #include <stdexcept>
+#include <system_error>
 //------------------------------------------------------------------------------
 namespace psi::err
 {
@@ -84,10 +85,10 @@ struct last_errno
 #   pragma warning( disable : 4996 ) // "The POSIX name for this item is deprecated. Instead, use the ISO C++ conformant name."
 #endif // BOOST_MSVC
 inline BOOST_ATTRIBUTES( BOOST_COLD )
-std::runtime_error BOOST_CC_REG make_exception( last_errno const error )
+std::system_error BOOST_CC_REG make_exception( last_errno const error )
 {
     BOOST_ASSERT_MSG( error.value != last_errno::no_error, "Throwing on no error?" );
-    return std::runtime_error( std::strerror( error.value ) );
+    return std::system_error( std::error_code( error.value, std::generic_category() ) );
 }
 #if defined( BOOST_MSVC )
 #   pragma warning( pop )
