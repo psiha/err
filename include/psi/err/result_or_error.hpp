@@ -80,6 +80,30 @@ bool constexpr compressed_result_error_variant
 template <class Result, class Error>
 class fallible_result;
 
+namespace detail
+{
+    // How directly a Source initialises T:
+    //  0 - it is a T,
+    //  1 - it converts implicitly to a T,
+    //  2 - only direct-initialisation works (explicit constructors, C++20 parenthesised
+    //      aggregate initialisation: Failure{ int, char const * } is constructible from an int),
+    //  3 - it does not initialise a T.
+    template <typename T, typename Source>
+    int constexpr init_rank
+    {
+        !std::is_constructible_v<T, Source>            ? 3 :
+         std::is_same_v<std::remove_cvref_t<Source>, T> ? 0 :
+         std::is_convertible_v<Source, T>               ? 1 : 2
+    };
+
+    // A Source becomes the Result or the Error by the better match; when both match equally
+    // well the constructors are ambiguous and the call is ill-formed.
+    template <typename Result, typename Error, typename Source>
+    concept initialises_result = init_rank<Result, Source> < 3 && init_rank<Result, Source> <= init_rank<Error , Source>;
+    template <typename Result, typename Error, typename Source>
+    concept initialises_error  = init_rank<Error , Source> < 3 && init_rank<Error , Source> <= init_rank<Result, Source>;
+} // namespace detail
+
 template <class Result, class Error>
 class [[ nodiscard, PSI_ERR_TRIVIAL_ABI ]] result_or_error
 {
@@ -94,11 +118,11 @@ public:
     /// result' constructor is invoked.
     ///                                       (17.02.2016.) (Domagoj Saric)
     // todo: variadic arguments
-    template <typename Source> requires std::is_constructible_v<Result, Source &&>                                result_or_error( Source && __restrict result ) noexcept( std::is_nothrow_constructible_v<Result, Source &&> ) : succeeded_( true  ), inspected_( false ), result_( std::forward<Source>( result ) ) {}
-    template <typename Source> requires std::is_constructible_v<Error , Source &&> BOOST_ATTRIBUTES( BOOST_COLD ) result_or_error( Source && __restrict error  ) noexcept( std::is_nothrow_constructible_v<Error , Source &&> ) : succeeded_( false ), inspected_( false ), error_ ( std::forward<Source>( error  ) ) {}
+    template <typename Source> requires detail::initialises_result<Result, Error, Source &&>                                result_or_error( Source && __restrict result ) noexcept( std::is_nothrow_constructible_v<Result, Source &&> ) : result_( std::forward<Source>( result ) ), succeeded_( true  ), inspected_( false ) {}
+    template <typename Source> requires detail::initialises_error <Result, Error, Source &&> BOOST_ATTRIBUTES( BOOST_COLD ) result_or_error( Source && __restrict error  ) noexcept( std::is_nothrow_constructible_v<Error , Source &&> ) : error_ ( std::forward<Source>( error  ) ), succeeded_( false ), inspected_( false ) {}
 
-    result_or_error( Result && result ) : succeeded_( true  ), inspected_( false ), result_( std::forward< Result >( result ) ) {}
-    result_or_error( Error  && error  ) : succeeded_( false ), inspected_( false ), error_ ( std::forward< Error  >( error  ) ) {}
+    result_or_error( Result && result ) : result_( std::forward< Result >( result ) ), succeeded_( true  ), inspected_( false ) {}
+    result_or_error( Error  && error  ) : error_ ( std::forward< Error  >( error  ) ), succeeded_( false ), inspected_( false ) {}
     result_or_error( result_or_error const & ) = delete;
 
 BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
@@ -148,11 +172,14 @@ BOOST_OPTIMIZE_FOR_SIZE_END()
     //operator Result       & ()       noexcept { return result(); }
     //operator Result const & () const noexcept { return result(); }
 
+    // inspected() only reads; succeeded() writes inspected_ so it must not be declared pure.
     PSI_ERR_PURE      bool inspected() BOOST_RESTRICTED_THIS const noexcept {                    return BOOST_LIKELY( inspected_ ); }
-    PSI_ERR_PURE      bool succeeded() BOOST_RESTRICTED_THIS const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
+                      bool succeeded() BOOST_RESTRICTED_THIS const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
     explicit operator bool          () BOOST_RESTRICTED_THIS const noexcept {                    return succeeded()               ; }
 
-    Result && assume_succeeded() && noexcept { BOOST_ASSUME( succeeded() ); return std::move( result() ); }
+    // Not BOOST_ASSUME( succeeded() ): succeeded() writes inspected_, and an assumption that
+    // has a side effect is discarded by the compiler (-Wassume).
+    Result && assume_succeeded() && noexcept { inspected_ = true; BOOST_ASSUME( succeeded_ ); return std::move( result() ); }
 
 BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
 
@@ -228,10 +255,6 @@ protected:
         BOOST_ASSUME( other.inspected_ == true  );
     }
 
-protected:
-            bool succeeded_;
-    mutable bool inspected_;
-
 private: friend class fallible_result<Result, Error>;
 #ifdef BOOST_MSVC
     #pragma warning( push )
@@ -246,6 +269,11 @@ private: friend class fallible_result<Result, Error>;
 #ifdef BOOST_MSVC
     #pragma warning( pop )
 #endif // BOOST_MSVC
+
+    // The flags follow the payload so that the payload starts at the object's address.
+protected:
+            bool succeeded_;
+    mutable bool inspected_;
 }; // class result_or_error
 
 
@@ -289,10 +317,11 @@ public:
     Result const & result() const noexcept { return const_cast<result_or_error &>( *this ).result(); }
 
     PSI_ERR_PURE      bool inspected() const noexcept {                    return BOOST_LIKELY(                    inspected_ ); }
-    PSI_ERR_PURE      bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( static_cast<bool>( result_ )  ); }
+                      bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( static_cast<bool>( result_ )  ); }
     explicit operator bool          () const noexcept {                    return succeeded()                                  ; }
 
-    Result && assume_succeeded() && noexcept { BOOST_ASSUME( succeeded() ); return std::move( result() ); }
+    // An assumption cannot call Result's operator bool (clang discards it as side-effecting).
+    Result && assume_succeeded() && noexcept { inspected_ = true; if ( !static_cast<bool>( result_ ) ) BOOST_UNREACHABLE(); return std::move( result() ); }
 
     BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
 #ifndef BOOST_NO_EXCEPTIONS //...mrmlj...kill this duplication with the unspecialized template...
@@ -395,10 +424,10 @@ public:
     Error const & error() const noexcept { BOOST_ASSERT_MSG( inspected() && !*this, "Querying the error of a (possibly) succeeded operation." ); return error_; }
 
     PSI_ERR_PURE      bool inspected() const noexcept {                    return BOOST_LIKELY( inspected_ ); }
-    PSI_ERR_PURE      bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
+                      bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
     explicit operator bool          () const noexcept {                    return succeeded()               ; }
 
-    void assume_succeeded() && noexcept { BOOST_ASSUME( succeeded() ); }
+    void assume_succeeded() && noexcept { inspected_ = true; BOOST_ASSUME( succeeded_ ); }
 
 BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
 #ifndef BOOST_NO_EXCEPTIONS //...mrmlj...kill this duplication...

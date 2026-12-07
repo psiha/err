@@ -48,3 +48,35 @@ if ( NOT CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel|RelWithDebInfo)$" AND NO
     target_compile_definitions( err_sanitizer_test PRIVATE PSI_ERR_FALLIBLE_RESULT_SANITIZER=1 )
     add_test( NAME err_sanitizer_test COMMAND err_sanitizer_test )
 endif()
+
+# succeeded() must keep its write of the inspected flag when it is not inlined (optimised, with
+# inlining off), which a [[ gnu::pure ]] declaration would allow the compiler to drop.
+add_executable( err_inspected_test inspected_test.cpp )
+target_link_libraries( err_inspected_test PRIVATE psi_err )
+if ( MSVC )
+    target_compile_options( err_inspected_test PRIVATE /W4 /WX /O2 /Ob0 )
+else()
+    target_compile_options( err_inspected_test PRIVATE -Wall -Wextra -Werror -O2 -fno-inline )
+endif()
+add_test( NAME err_inspected_test COMMAND err_inspected_test )
+
+# A value converts to the Result or the Error by the better match (an aggregate Error must not
+# make an int ambiguous); only a truly ambiguous value is rejected.
+add_executable( err_construction_test construction_test.cpp )
+target_link_libraries( err_construction_test PRIVATE psi_err )
+if ( MSVC )
+    target_compile_options( err_construction_test PRIVATE /W4 /WX )
+else()
+    target_compile_options( err_construction_test PRIVATE -Wall -Wextra -Werror )
+endif()
+add_test( NAME err_construction_test COMMAND err_construction_test )
+
+# The payload of a result_or_error comes first, followed by the flags (no padding before it).
+add_executable( err_layout_test layout_test.cpp )
+target_link_libraries( err_layout_test PRIVATE psi_err )
+if ( MSVC )
+    target_compile_options( err_layout_test PRIVATE /W4 /WX )
+else()
+    target_compile_options( err_layout_test PRIVATE -Wall -Wextra -Werror )
+endif()
+add_test( NAME err_layout_test COMMAND err_layout_test )
