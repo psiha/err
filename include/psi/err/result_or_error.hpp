@@ -148,11 +148,14 @@ BOOST_OPTIMIZE_FOR_SIZE_END()
     //operator Result       & ()       noexcept { return result(); }
     //operator Result const & () const noexcept { return result(); }
 
+    // inspected() only reads; succeeded() writes inspected_ so it must not be declared pure.
     PSI_ERR_PURE      bool inspected() BOOST_RESTRICTED_THIS const noexcept {                    return BOOST_LIKELY( inspected_ ); }
-    PSI_ERR_PURE      bool succeeded() BOOST_RESTRICTED_THIS const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
+                      bool succeeded() BOOST_RESTRICTED_THIS const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
     explicit operator bool          () BOOST_RESTRICTED_THIS const noexcept {                    return succeeded()               ; }
 
-    Result && assume_succeeded() && noexcept { BOOST_ASSUME( succeeded() ); return std::move( result() ); }
+    // Not BOOST_ASSUME( succeeded() ): succeeded() writes inspected_, and an assumption that
+    // has a side effect is discarded by the compiler (-Wassume).
+    Result && assume_succeeded() && noexcept { inspected_ = true; BOOST_ASSUME( succeeded_ ); return std::move( result() ); }
 
 BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
 
@@ -289,10 +292,11 @@ public:
     Result const & result() const noexcept { return const_cast<result_or_error &>( *this ).result(); }
 
     PSI_ERR_PURE      bool inspected() const noexcept {                    return BOOST_LIKELY(                    inspected_ ); }
-    PSI_ERR_PURE      bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( static_cast<bool>( result_ )  ); }
+                      bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( static_cast<bool>( result_ )  ); }
     explicit operator bool          () const noexcept {                    return succeeded()                                  ; }
 
-    Result && assume_succeeded() && noexcept { BOOST_ASSUME( succeeded() ); return std::move( result() ); }
+    // An assumption cannot call Result's operator bool (clang discards it as side-effecting).
+    Result && assume_succeeded() && noexcept { inspected_ = true; if ( !static_cast<bool>( result_ ) ) BOOST_UNREACHABLE(); return std::move( result() ); }
 
     BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
 #ifndef BOOST_NO_EXCEPTIONS //...mrmlj...kill this duplication with the unspecialized template...
@@ -395,10 +399,10 @@ public:
     Error const & error() const noexcept { BOOST_ASSERT_MSG( inspected() && !*this, "Querying the error of a (possibly) succeeded operation." ); return error_; }
 
     PSI_ERR_PURE      bool inspected() const noexcept {                    return BOOST_LIKELY( inspected_ ); }
-    PSI_ERR_PURE      bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
+                      bool succeeded() const noexcept { inspected_ = true; return BOOST_LIKELY( succeeded_ ); }
     explicit operator bool          () const noexcept {                    return succeeded()               ; }
 
-    void assume_succeeded() && noexcept { BOOST_ASSUME( succeeded() ); }
+    void assume_succeeded() && noexcept { inspected_ = true; BOOST_ASSUME( succeeded_ ); }
 
 BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
 #ifndef BOOST_NO_EXCEPTIONS //...mrmlj...kill this duplication...
