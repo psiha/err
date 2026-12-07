@@ -70,3 +70,13 @@ else()
     target_compile_options( err_construction_test PRIVATE -Wall -Wextra -Werror )
 endif()
 add_test( NAME err_construction_test COMMAND err_construction_test )
+
+# The payload of a result_or_error comes first, followed by the flags (no padding before it).
+add_executable( err_layout_test layout_test.cpp )
+target_link_libraries( err_layout_test PRIVATE psi_err )
+if ( MSVC )
+    target_compile_options( err_layout_test PRIVATE /W4 /WX )
+else()
+    target_compile_options( err_layout_test PRIVATE -Wall -Wextra -Werror )
+endif()
+add_test( NAME err_layout_test COMMAND err_layout_test )

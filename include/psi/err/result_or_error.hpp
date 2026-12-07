@@ -118,11 +118,11 @@ public:
     /// result' constructor is invoked.
     ///                                       (17.02.2016.) (Domagoj Saric)
     // todo: variadic arguments
-    template <typename Source> requires detail::initialises_result<Result, Error, Source &&>                                result_or_error( Source && __restrict result ) noexcept( std::is_nothrow_constructible_v<Result, Source &&> ) : succeeded_( true  ), inspected_( false ), result_( std::forward<Source>( result ) ) {}
-    template <typename Source> requires detail::initialises_error <Result, Error, Source &&> BOOST_ATTRIBUTES( BOOST_COLD ) result_or_error( Source && __restrict error  ) noexcept( std::is_nothrow_constructible_v<Error , Source &&> ) : succeeded_( false ), inspected_( false ), error_ ( std::forward<Source>( error  ) ) {}
+    template <typename Source> requires detail::initialises_result<Result, Error, Source &&>                                result_or_error( Source && __restrict result ) noexcept( std::is_nothrow_constructible_v<Result, Source &&> ) : result_( std::forward<Source>( result ) ), succeeded_( true  ), inspected_( false ) {}
+    template <typename Source> requires detail::initialises_error <Result, Error, Source &&> BOOST_ATTRIBUTES( BOOST_COLD ) result_or_error( Source && __restrict error  ) noexcept( std::is_nothrow_constructible_v<Error , Source &&> ) : error_ ( std::forward<Source>( error  ) ), succeeded_( false ), inspected_( false ) {}
 
-    result_or_error( Result && result ) : succeeded_( true  ), inspected_( false ), result_( std::forward< Result >( result ) ) {}
-    result_or_error( Error  && error  ) : succeeded_( false ), inspected_( false ), error_ ( std::forward< Error  >( error  ) ) {}
+    result_or_error( Result && result ) : result_( std::forward< Result >( result ) ), succeeded_( true  ), inspected_( false ) {}
+    result_or_error( Error  && error  ) : error_ ( std::forward< Error  >( error  ) ), succeeded_( false ), inspected_( false ) {}
     result_or_error( result_or_error const & ) = delete;
 
 BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
@@ -255,10 +255,6 @@ protected:
         BOOST_ASSUME( other.inspected_ == true  );
     }
 
-protected:
-            bool succeeded_;
-    mutable bool inspected_;
-
 private: friend class fallible_result<Result, Error>;
 #ifdef BOOST_MSVC
     #pragma warning( push )
@@ -273,6 +269,11 @@ private: friend class fallible_result<Result, Error>;
 #ifdef BOOST_MSVC
     #pragma warning( pop )
 #endif // BOOST_MSVC
+
+    // The flags follow the payload so that the payload starts at the object's address.
+protected:
+            bool succeeded_;
+    mutable bool inspected_;
 }; // class result_or_error
 
 
