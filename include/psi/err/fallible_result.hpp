@@ -54,8 +54,11 @@ namespace psi::err
 ///
 /// \class fallible_result
 ///
-/// \brief A result_or_error wrapper that can either:
-/// - trivially move-convert/'decay' to result_or_error (error handling mode)
+/// \brief A result_or_error that throws its error if nobody inspected it. It
+/// can either:
+/// - be inspected as a result_or_error (error handling mode): in place, by
+///   binding a result_or_error reference to it, or moved into a
+///   result_or_error object
 /// - try-convert to Result for a successful call or throw the Error object
 ///   otherwise (exception handling mode).
 ///
@@ -148,17 +151,20 @@ namespace detail
 #endif // PSI_ERR_FALLIBLE_RESULT_SANITIZER
 
 template <class Result, class Error>
-class [[ PSI_ERR_TRIVIAL_ABI ]] fallible_result
+class [[ PSI_ERR_TRIVIAL_ABI ]] fallible_result : public result_or_error<Result, Error>
 {
+private:
+    using base = result_or_error<Result, Error>;
+
 public:
     template <typename ... T>
-    fallible_result( T && __restrict ... argument ) noexcept( std::is_nothrow_constructible<result_or_error<Result, Error>, T &&...>::value )
-        : result_or_error_( std::forward<T>( argument )... )
+    fallible_result( T && __restrict ... argument ) noexcept( std::is_nothrow_constructible<base, T &&...>::value )
+        : base( std::forward<T>( argument )... )
     {
     #if PSI_ERR_FALLIBLE_RESULT_SANITIZER
         detail::fallible_result_sanitizer::add_instance();
     #endif
-        BOOST_ASSUME( !result_or_error_.inspected_ );
+        BOOST_ASSUME( !this->inspected_ );
     }
 
     fallible_result( fallible_result const & ) = delete;
@@ -167,10 +173,10 @@ public:
     ~fallible_result() noexcept( false )
     {
     #if PSI_ERR_FALLIBLE_RESULT_SANITIZER
-        detail::fallible_result_sanitizer::remove_instance( result_or_error_.inspected_ );
+        detail::fallible_result_sanitizer::remove_instance( this->inspected_ );
     #endif
-        result_or_error_.throw_if_uninspected_error();
-        BOOST_ASSUME( result_or_error_.inspected_ ); // see throw_if_error()
+        base::throw_if_uninspected_error();
+        BOOST_ASSUME( this->inspected_ ); // see throw_if_error()
     }
 
     // Due to rules regarding NRVO, over which a programmer has no control,
@@ -186,45 +192,60 @@ public:
     // https://en.cppreference.com/w/cpp/language/copy_elision
     fallible_result propagate() noexcept( std::is_nothrow_move_constructible_v<Result> ) { return std::move( *this ); }
 
-    result_or_error<Result, Error> as_result_or_error() && noexcept { BOOST_ASSUME( !result_or_error_.inspected_ ); std::move( *this ).ignore_failure(); return std::move( result_or_error_ ); }
-    result_or_error<Result, Error> operator()        () && noexcept { return std::move( *this ).as_result_or_error(); }
+    // A fallible_result is a result_or_error:
+    //  - result_or_error<R, E> && a = f(); binds to the returned object itself, which then lives
+    //    as long as the reference: nothing is moved. If a is never inspected its error is still
+    //    thrown, when a goes out of scope.
+    //  - result_or_error<R, E> a = f(); auto a{ f().as_result_or_error() }; and auto a{ f()() };
+    //    move the result or the error into a separate object.
+    // The reference pays off when the result or the error is expensive to move. For trivially
+    // copyable ones the separate object costs nothing, and unlike the bound fallible_result it has
+    // no destructor check left to run at the end of its scope (or when an exception passes).
+    base as_result_or_error() && noexcept { BOOST_ASSUME( !this->inspected_ ); return static_cast<fallible_result &&>( *this ); }
+    base operator()        () && noexcept { return std::move( *this ).as_result_or_error(); }
 
-    // By value, so that both result_or_error<R, E> a = f(); and result_or_error<R, E> && a = f();
-    // work: the returned prvalue is materialised/elided directly into its destination, so neither
-    // a dangling reference nor the (non-public) result_or_error move constructor is involved.
-    operator result_or_error<Result, Error>   () && noexcept { return std::move( *this ).as_result_or_error(); }
-    operator Result                         &&() &&          { return std::move( result() ); }
+    operator Result && () && { return std::move( result() ); }
 
     Result && operator *  () && { return  result(); }
     Result *  operator -> () && { Result && result{ this->result() }; return std::addressof( result ); }
 
-    explicit operator bool() && noexcept { return static_cast<bool>( result_or_error_ ); }
+    explicit operator bool() && noexcept { return base::succeeded(); }
 
     // Mirrors fallible_result<void, Error>::succeeded() below - required by the free
     // operator==/!= overloads at the bottom of this file, which are written generically over
     // every Result (void included) and therefore need this member on both specialisations.
-    bool succeeded() && noexcept { return result_or_error_.succeeded(); }
+    bool succeeded() && noexcept { return base::succeeded(); }
 
-    void ignore_failure() BOOST_RESTRICTED_THIS && noexcept { result_or_error_.inspected_ = true; }
+    void ignore_failure() BOOST_RESTRICTED_THIS && noexcept { this->inspected_ = true; }
 
 private:
-    fallible_result( fallible_result && __restrict other ) noexcept( std::is_nothrow_move_constructible<result_or_error<Result, Error>>::value )
-        : result_or_error_( std::move( std::move( other ).as_result_or_error() ) )
+    fallible_result( fallible_result && __restrict other ) noexcept( std::is_nothrow_constructible_v<base, fallible_result &&> )
+        : base( static_cast<base &&>( other ) )
     {
 #   if PSI_ERR_FALLIBLE_RESULT_SANITIZER
         detail::fallible_result_sanitizer::add_instance();
 #   endif
-        BOOST_ASSUME( other.result_or_error_.inspected_ == true  );
-        BOOST_ASSUME( this->result_or_error_.inspected_ == false );
+        BOOST_ASSUME( other.inspected_ == true  );
+        BOOST_ASSUME( this->inspected_ == false );
     }
 
     Result && result()
     {
-        result_or_error_.throw_if_error();
-        BOOST_ASSUME( result_or_error_.inspected_ );
-      //BOOST_ASSUME( result_or_error_.succeeded_ ); // the 'compressed' specialisation does not have the 'succeeded_' member
-        return static_cast<Result &&>( result_or_error_.result_ );
+        base::throw_if_error();
+        BOOST_ASSUME( this->inspected_ );
+      //BOOST_ASSUME( this->succeeded_ ); // the 'compressed' specialisation does not have the 'succeeded_' member
+        return static_cast<Result &&>( this->result_ );
     }
+
+private: // The rest of the result_or_error interface is for the result_or_error a fallible_result is inspected as.
+    using base::as_fallible_result;
+    using base::assume_succeeded;
+    using base::error;
+    using base::inspected;
+    using base::make_exception_ptr;
+    using base::throw_error;
+    using base::throw_if_error;
+    using base::throw_if_uninspected_error;
 
 private: // prevent bogus heap creation
     void * operator new     (         std::size_t                         ) = delete;
@@ -236,11 +257,6 @@ private: // prevent bogus heap creation
     void   operator delete  ( void *, std::size_t                         ) = delete;
     void   operator delete[]( void *, std::size_t                         ) = delete;
 
-private: friend class result_or_error<Result, Error>;
-    /// \note (Private) inheritance cannot be used as that would break the
-    /// result_or_error implicit conversion operator.
-    ///                                       (22.05.2015.) (Domagoj Saric)
-    result_or_error<Result, Error> result_or_error_;
 }; // class fallible_result
 
 
@@ -255,6 +271,7 @@ template <class Error> using fallible_with = fallible_result<void, Error>;
 
 template <class Error>
 class [[ PSI_ERR_TRIVIAL_ABI ]] fallible_result<void, Error> //...mrmlj...kill the duplication...
+    : public result_or_error<void, Error>
 {
 public:
     using result = result_or_error<void, Error>;
@@ -262,7 +279,7 @@ public:
 public:
     template <typename ... T>
     fallible_result( T && __restrict ... argument ) noexcept( std::is_nothrow_constructible<result, T && ...>::value )
-        : void_or_error_( std::forward<T>( argument )... )
+        : result( std::forward<T>( argument )... )
     {
 #   if PSI_ERR_FALLIBLE_RESULT_SANITIZER
         BOOST_ASSERT_MSG
@@ -271,7 +288,7 @@ public:
             "More than one fallible_result<void> instance detected"
         );
 #   endif
-        BOOST_ASSUME( !void_or_error_.inspected_ );
+        BOOST_ASSUME( !this->inspected_ );
     }
 
     BOOST_OPTIMIZE_FOR_SIZE_BEGIN() PSI_RELEASE_FORCEINLINE
@@ -284,18 +301,18 @@ public:
             "More than one fallible_result<void> instance detected"
         );
 #   endif
-        void_or_error_.throw_if_uninspected_error();
-        BOOST_ASSUME( void_or_error_.inspected_ );
+        result::throw_if_uninspected_error();
+        BOOST_ASSUME( this->inspected_ );
     }
     BOOST_OPTIMIZE_FOR_SIZE_END()
 
     // see the note in the main template
     fallible_result propagate() noexcept( std::is_nothrow_move_constructible_v<result> ) { return std::move( *this ); }
 
-    result operator()() && noexcept { return std::move( *this ); }
-    operator result  () && noexcept { return std::move( void_or_error_ ); }
+    // see the note in the main template
+    result operator()() && noexcept { return static_cast<fallible_result &&>( *this ); }
 
-    bool succeeded() && noexcept { return void_or_error_.succeeded(); }
+    bool succeeded() && noexcept { return result::succeeded(); }
 
     explicit operator bool() && noexcept { return std::move( *this ).succeeded(); }
 
@@ -303,7 +320,7 @@ public:
 
 private: // see not for propagate()
     fallible_result( fallible_result && __restrict other ) noexcept( std::is_nothrow_move_constructible_v<result> )
-        : void_or_error_( std::move( other ).operator result() )
+        : result( static_cast<result &&>( other ) )
     {
 #   ifndef NDEBUG
         BOOST_ASSERT( !other.moved_from_ );
@@ -316,8 +333,18 @@ private: // see not for propagate()
         );
 #   endif
 #   endif
-        BOOST_ASSUME( !void_or_error_.inspected_ );
+        BOOST_ASSUME( !this->inspected_ );
     }
+
+private: // see the note in the main template
+    using result::as_fallible_result;
+    using result::assume_succeeded;
+    using result::error;
+    using result::inspected;
+    using result::make_exception_ptr;
+    using result::throw_error;
+    using result::throw_if_error;
+    using result::throw_if_uninspected_error;
 
 private: // prevent bogus heap creation
     void * operator new     (         std::size_t                         ) = delete;
@@ -329,9 +356,8 @@ private: // prevent bogus heap creation
     void   operator delete  ( void *, std::size_t                         ) = delete;
     void   operator delete[]( void *, std::size_t                         ) = delete;
 
-private: friend result;
-    result void_or_error_;
 #ifndef NDEBUG
+private:
     bool moved_from_{ false };
 #endif
 }; // class fallible_result<void, Error>

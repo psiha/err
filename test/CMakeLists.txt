@@ -100,6 +100,16 @@ add_test( NAME err_unwinding_test           COMMAND err_unwinding_test        )
 add_test( NAME err_unwinding_terminate_test COMMAND err_unwinding_test result )
 add_test( NAME err_unwinding_void_test      COMMAND err_unwinding_test void   )
 
+# Misuse that must stay ill-formed (static assertions only).
+add_executable( err_misuse_test misuse_test.cpp )
+target_link_libraries( err_misuse_test PRIVATE psi_err )
+if ( MSVC )
+    target_compile_options( err_misuse_test PRIVATE /W4 /WX )
+else()
+    target_compile_options( err_misuse_test PRIVATE -Wall -Wextra -Werror )
+endif()
+add_test( NAME err_misuse_test COMMAND err_misuse_test )
+
 # Checks on the optimised LLVM IR of small callers (so with Clang only, and not when the build is
 # instrumented):
 #  - a caller that leaves a failure to be thrown needs no unwind cleanup for the fallible_result,
