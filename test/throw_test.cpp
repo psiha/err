@@ -39,6 +39,12 @@ namespace
     fallible_result<void       , error_type   > nothing  () { if ( fail ) return error_type{ 7 }            ; return no_err;                                     }
     fallible_result<void       , empty_error  > nothing_e() { if ( fail ) return empty_error{}              ; return no_err;                                     }
 
+    // The functions that throw have the default calling convention: with any other, each of
+    // their callers has to save the registers which that convention does not preserve. (A pointer
+    // to a function with another calling convention does not convert to these pointer types.)
+    [[ maybe_unused ]] void ( * const free_thrower )( error_type && ){ &make_and_throw_exception<error_type> };
+    [[ maybe_unused ]] void ( result_or_error<void, error_type>::* const member_thrower )(){ &result_or_error<void, error_type>::throw_error };
+
     int failures{ 0 };
     void check( bool const ok, char const * const what ) { if ( !ok ) { ++failures; std::fprintf( stderr, "FAILED: %s\n", what ); } }
 

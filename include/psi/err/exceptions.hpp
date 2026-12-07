@@ -52,9 +52,14 @@ template <class Error>
 Error && make_exception( Error && error ) { return std::forward<Error>( error ); }
 
 
+// The functions that throw (here and in result_or_error) have the default calling convention of
+// the platform. With another one (BOOST_CC_REG is the System V convention for Clang on 64 bit
+// Windows) every caller has to save the registers that convention does not preserve (there: rsi,
+// rdi and xmm6 to xmm15) on entry, only to be able to call them on its cold path.
+
 template <class Exception>
 [[ noreturn ]] BOOST_ATTRIBUTES( BOOST_COLD )
-void BOOST_CC_REG throw_exception( Exception && exception ) requires( !std::is_fundamental_v<Exception> )
+void throw_exception( Exception && exception ) requires( !std::is_fundamental_v<Exception> )
 {
     if constexpr ( std::convertible_to<Exception, std::exception const &> )
         BOOST_THROW_EXCEPTION( std::forward<Exception>( exception ) );
@@ -64,25 +69,25 @@ void BOOST_CC_REG throw_exception( Exception && exception ) requires( !std::is_f
 
 template <typename Exception>
 [[noreturn]] BOOST_ATTRIBUTES( BOOST_COLD )
-void BOOST_CC_REG throw_exception( Exception const exception ) requires( std::is_fundamental_v<Exception> ) { throw exception; }
+void throw_exception( Exception const exception ) requires( std::is_fundamental_v<Exception> ) { throw exception; }
 
 template <typename Error>
 [[noreturn]] BOOST_ATTRIBUTES( BOOST_COLD )
-void BOOST_CC_REG make_and_throw_exception( Error && error ) { throw_exception( std::move( make_exception( std::forward<Error>( error ) ) ) ); }
+void make_and_throw_exception( Error && error ) { throw_exception( std::move( make_exception( std::forward<Error>( error ) ) ) ); }
 
 template <typename Error>
 [[noreturn]] BOOST_ATTRIBUTES( BOOST_COLD )
-void BOOST_CC_REG make_and_throw_exception() { make_and_throw_exception<Error>( Error{} ); }
+void make_and_throw_exception() { make_and_throw_exception<Error>( Error{} ); }
 
 template <typename Error>
 BOOST_ATTRIBUTES( BOOST_COLD )
-std::exception_ptr BOOST_CC_REG make_exception_ptr( Error && error ) { return std::make_exception_ptr( make_exception( std::forward<Error>( error ) ) ); }
+std::exception_ptr make_exception_ptr( Error && error ) { return std::make_exception_ptr( make_exception( std::forward<Error>( error ) ) ); }
 
 namespace detail
 {
     template <typename Error>
     BOOST_ATTRIBUTES( BOOST_COLD )
-    void BOOST_CC_REG conditional_throw( Error && error )
+    void conditional_throw( Error && error )
     {
         if ( BOOST_LIKELY( !std::uncaught_exceptions() ) )
             make_and_throw_exception( std::move( error ) );
@@ -96,7 +101,7 @@ namespace detail
 __if_exists( std::_Xbad_alloc )
 {
     template <> [[noreturn]] BOOST_ATTRIBUTES( BOOST_COLD )
-    inline void BOOST_CC_REG make_and_throw_exception<std::bad_alloc>() { std::_Xbad_alloc(); }
+    inline void make_and_throw_exception<std::bad_alloc>() { std::_Xbad_alloc(); }
 }
 #endif // BOOST_MSVC
 

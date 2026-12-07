@@ -196,7 +196,7 @@ BOOST_OPTIMIZE_FOR_SIZE_END()
 BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
 
     BOOST_ATTRIBUTES( BOOST_MINSIZE )
-    void BOOST_CC_REG throw_if_error() BOOST_RESTRICTED_THIS
+    void throw_if_error() BOOST_RESTRICTED_THIS
     {
         //BOOST_ASSERT( !std::uncaught_exceptions() );
         if ( BOOST_LIKELY( succeeded_ ) )
@@ -224,7 +224,7 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
     }
 
     [[noreturn]] BOOST_ATTRIBUTES( BOOST_COLD )
-    void BOOST_CC_REG throw_error() BOOST_RESTRICTED_THIS
+    void throw_error() BOOST_RESTRICTED_THIS
     {
         BOOST_ASSERT( !succeeded() );
         //BOOST_ASSERT( !std::uncaught_exceptions() );
@@ -234,7 +234,7 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
     }
 
     BOOST_ATTRIBUTES( BOOST_COLD )
-    std::exception_ptr BOOST_CC_REG make_exception_ptr() noexcept
+    std::exception_ptr make_exception_ptr() noexcept
     {
         // http://en.cppreference.com/w/cpp/error/exception_ptr
         BOOST_ASSERT( !succeeded() );
@@ -389,7 +389,7 @@ public:
 #endif // BOOST_NO_EXCEPTIONS
 
     BOOST_ATTRIBUTES( BOOST_COLD )
-    std::exception_ptr BOOST_CC_REG make_exception_ptr()
+    std::exception_ptr make_exception_ptr()
     {
         BOOST_ASSERT( !succeeded() );
         BOOST_ASSERT( !std::uncaught_exceptions() );
@@ -502,7 +502,7 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
 #endif // BOOST_NO_EXCEPTIONS
 
     BOOST_ATTRIBUTES( BOOST_COLD )
-    std::exception_ptr BOOST_CC_REG make_exception_ptr()
+    std::exception_ptr make_exception_ptr()
     {
         BOOST_ASSERT( !succeeded() );
         BOOST_ASSERT( !std::uncaught_exceptions() );
