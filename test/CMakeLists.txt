@@ -80,3 +80,31 @@ else()
     target_compile_options( err_layout_test PRIVATE -Wall -Wextra -Werror )
 endif()
 add_test( NAME err_layout_test COMMAND err_layout_test )
+
+# A failed result throws its error once (on conversion or when discarded); a succeeded, an
+# inspected and an ignored one do not.
+add_executable( err_throw_test throw_test.cpp )
+target_link_libraries( err_throw_test PRIVATE psi_err )
+if ( MSVC )
+    target_compile_options( err_throw_test PRIVATE /W4 /WX )
+else()
+    target_compile_options( err_throw_test PRIVATE -Wall -Wextra -Werror )
+endif()
+add_test( NAME err_throw_test COMMAND err_throw_test )
+
+# A failed result nobody examined, destroyed while another exception is in flight: the
+# 'compressed' form drops its error, the others terminate the program.
+add_executable( err_unwinding_test unwinding_test.cpp )
+target_link_libraries( err_unwinding_test PRIVATE psi_err )
+add_test( NAME err_unwinding_test           COMMAND err_unwinding_test        )
+add_test( NAME err_unwinding_terminate_test COMMAND err_unwinding_test result )
+add_test( NAME err_unwinding_void_test      COMMAND err_unwinding_test void   )
+
+# A caller that leaves a failure to be thrown must not need an unwind cleanup for the
+# fallible_result (checked on the optimised LLVM IR, so with Clang only).
+if ( CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT MSVC )
+    add_library( err_codegen_probe OBJECT codegen/throwing_callers.cpp )
+    target_link_libraries( err_codegen_probe PRIVATE psi_err )
+    target_compile_options( err_codegen_probe PRIVATE -O2 -DNDEBUG -S -emit-llvm -Wno-unused-command-line-argument )
+    add_test( NAME err_codegen_test COMMAND ${CMAKE_COMMAND} -DIR=$<TARGET_OBJECTS:err_codegen_probe> -P "${CMAKE_CURRENT_SOURCE_DIR}/codegen/check_no_landing_pads.cmake" )
+endif()

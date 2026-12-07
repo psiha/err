@@ -102,6 +102,18 @@ namespace detail
     concept initialises_result = init_rank<Result, Source> < 3 && init_rank<Result, Source> <= init_rank<Error , Source>;
     template <typename Result, typename Error, typename Source>
     concept initialises_error  = init_rank<Error , Source> < 3 && init_rank<Error , Source> <= init_rank<Result, Source>;
+
+    // Marks a result as inspected when the scope is left, also when an exception leaves it.
+    // A fallible_result that throws its error is still alive while the exception leaves the
+    // caller, so its destructor runs as an unwind cleanup there. The function that throws may
+    // have changed the object as far as the compiler can tell, so without this the whole
+    // destructor check is emitted as a landing pad in every such caller. With the flag set on
+    // the way out the compiler sees that the destructor has nothing left to do.
+    struct inspected_on_scope_exit
+    {
+        bool & inspected;
+        ~inspected_on_scope_exit() noexcept { inspected = true; }
+    };
 } // namespace detail
 
 template <class Result, class Error>
@@ -187,23 +199,27 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
     void BOOST_CC_REG throw_if_error() BOOST_RESTRICTED_THIS
     {
         //BOOST_ASSERT( !std::uncaught_exceptions() );
-        if ( succeeded() )
+        if ( BOOST_LIKELY( succeeded_ ) )
         {
+            inspected_ = true;
+            // True on every path that returns: asserted in Debug builds, free otherwise.
             BOOST_ASSUME( inspected_ );
             BOOST_ASSUME( succeeded_ );
             return;
         }
-        BOOST_ASSUME( inspected_ );
+        detail::inspected_on_scope_exit const mark{ inspected_ };
         throw_error();
     }
-    BOOST_ATTRIBUTES( BOOST_MINSIZE )
+    // The succeeded flag is tested first: a caller that has just branched on it (a conversion
+    // to the Result) then needs no second test. The test carries no likelihood hint: it would
+    // stay on the branch of a caller that tests succeeded() itself and keep that branch from
+    // becoming a conditional move.
+    BOOST_ATTRIBUTES( BOOST_MINSIZE ) PSI_RELEASE_FORCEINLINE
     void throw_if_uninspected_error() BOOST_RESTRICTED_THIS
     {
-        if ( !inspected() )
-        {
+        if ( !succeeded_ && !inspected_ )
             throw_if_error();
-            BOOST_ASSUME( succeeded_ );
-        }
+        inspected_ = true;
         BOOST_ASSUME( inspected_ );
     }
 
@@ -329,19 +345,22 @@ public:
     void throw_if_error()
     {
         //BOOST_ASSERT( !std::uncaught_exceptions() );
-        if ( BOOST_LIKELY( succeeded() ) )
+        if ( BOOST_LIKELY( static_cast<bool>( result_ ) ) )
         {
+            inspected_ = true;
             BOOST_ASSUME( inspected_ );
             return;
         }
-        BOOST_ASSUME( inspected_ );
+        detail::inspected_on_scope_exit const mark{ inspected_ };
         throw_error();
     }
 
+    PSI_RELEASE_FORCEINLINE
     void throw_if_uninspected_error() noexcept( false )
     {
-        if ( !inspected() )
+        if ( !static_cast<bool>( result_ ) && !inspected_ )
             throw_if_error();
+        inspected_ = true;
         BOOST_ASSUME( inspected_ );
     }
 
@@ -434,19 +453,22 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
     BOOST_ATTRIBUTES( BOOST_MINSIZE )
     void throw_if_error()
     {
-        if ( BOOST_LIKELY( succeeded() ) )
+        if ( BOOST_LIKELY( succeeded_ ) )
         {
+            inspected_ = true;
             BOOST_ASSUME( inspected_ );
             return;
         }
-        BOOST_ASSUME( inspected_ );
+        detail::inspected_on_scope_exit const mark{ inspected_ };
         throw_error();
     }
 
+    PSI_RELEASE_FORCEINLINE
     void throw_if_uninspected_error() noexcept( false )
     {
-        if ( !inspected() )
+        if ( !succeeded_ && !inspected_ )
             throw_if_error();
+        inspected_ = true;
         BOOST_ASSUME( inspected_ );
     }
 

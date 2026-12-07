@@ -170,7 +170,7 @@ public:
         detail::fallible_result_sanitizer::remove_instance( result_or_error_.inspected_ );
     #endif
         result_or_error_.throw_if_uninspected_error();
-        BOOST_ASSUME( result_or_error_.inspected_ );
+        BOOST_ASSUME( result_or_error_.inspected_ ); // see throw_if_error()
     }
 
     // Due to rules regarding NRVO, over which a programmer has no control,
