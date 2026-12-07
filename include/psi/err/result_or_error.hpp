@@ -208,7 +208,7 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
             return;
         }
         detail::inspected_on_scope_exit const mark{ inspected_ };
-        throw_error();
+        throw_stored_error();
     }
     // The succeeded flag is tested first: a caller that has just branched on it (a conversion
     // to the Result) then needs no second test. The test carries no likelihood hint: it would
@@ -242,6 +242,21 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
         return make_exception_ptr( std::move( error_ ) );
     }
 BOOST_OPTIMIZE_FOR_SIZE_END()
+
+private:
+    // An Error that travels in registers together with the rest of the result is handed to the
+    // function that throws by value: the result then need not be in memory only to be thrown.
+    [[ noreturn ]] BOOST_ATTRIBUTES( BOOST_COLD ) BOOST_NOINLINE
+    static void throw_copy( Error error ) { make_and_throw_exception( std::move( error ) ); }
+
+    [[ noreturn ]] BOOST_FORCEINLINE
+    void throw_stored_error() BOOST_RESTRICTED_THIS
+    {
+        if constexpr ( std::is_trivially_copyable_v<Error> && sizeof( result_or_error ) <= 2 * sizeof( void * ) )
+            throw_copy( error_ );
+        else
+            throw_error();
+    }
 
 protected:
     result_or_error( result_or_error && __restrict other )
@@ -352,7 +367,7 @@ public:
             return;
         }
         detail::inspected_on_scope_exit const mark{ inspected_ };
-        throw_error();
+        throw_default_error();
     }
 
     PSI_RELEASE_FORCEINLINE
@@ -369,7 +384,7 @@ public:
     {
         BOOST_ASSERT( !succeeded() );
         //BOOST_ASSERT( !std::uncaught_exceptions() );
-        detail::conditional_throw( error() );
+        throw_default_error();
     }
 #endif // BOOST_NO_EXCEPTIONS
 
@@ -381,6 +396,11 @@ public:
         return make_exception_ptr( error() );
     }
     BOOST_OPTIMIZE_FOR_SIZE_END()
+
+private:
+    // The Error is empty, so the function that throws it does not need the result.
+    BOOST_ATTRIBUTES( BOOST_COLD ) BOOST_NOINLINE
+    static void throw_default_error() { detail::conditional_throw( Error() ); }
 
 protected:
     result_or_error( result_or_error && __restrict other  ) noexcept( std::is_nothrow_move_constructible_v<Result> )
@@ -460,7 +480,7 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
             return;
         }
         detail::inspected_on_scope_exit const mark{ inspected_ };
-        throw_error();
+        throw_stored_error();
     }
 
     PSI_RELEASE_FORCEINLINE
@@ -489,6 +509,20 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
         return make_exception_ptr( error() );
     }
 BOOST_OPTIMIZE_FOR_SIZE_END()
+
+private:
+    // See the generic version.
+    [[ noreturn ]] BOOST_ATTRIBUTES( BOOST_COLD ) BOOST_NOINLINE
+    static void throw_copy( Error error ) { make_and_throw_exception( std::move( error ) ); }
+
+    [[ noreturn ]] BOOST_FORCEINLINE
+    void throw_stored_error()
+    {
+        if constexpr ( std::is_trivially_copyable_v<Error> && sizeof( result_or_error ) <= 2 * sizeof( void * ) )
+            throw_copy( error_ );
+        else
+            throw_error();
+    }
 
 protected:
     result_or_error( result_or_error && __restrict other ) noexcept( std::is_nothrow_move_constructible_v<Error> )
