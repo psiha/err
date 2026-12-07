@@ -196,7 +196,7 @@ public:
     operator Result                         &&() &&          { return std::move( result() ); }
 
     Result && operator *  () && { return  result(); }
-    Result *  operator -> () && { return &result(); }
+    Result *  operator -> () && { Result && result{ this->result() }; return std::addressof( result ); }
 
     explicit operator bool() && noexcept { return static_cast<bool>( result_or_error_ ); }
 
