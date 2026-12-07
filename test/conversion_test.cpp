@@ -16,6 +16,8 @@ namespace
         bool value{ false };
     };
 
+    struct pair { int first, second; };
+
     using namespace psi::err;
 
     fallible_result<int , error_type > good  () { return 42; }
@@ -24,6 +26,7 @@ namespace
     fallible_result<void, error_type > bad_v () { return error_type{ 7 }; }
     fallible_result<flag, empty_error> good_f() { return flag{ true }; }
     fallible_result<flag, empty_error> bad_f () { return flag{ false }; }
+    fallible_result<pair, error_type > good_p() { return pair{ 1, 2 }; }
 
     int failures{ 0 };
     void check( bool const ok, char const * const what ) { if ( !ok ) { ++failures; std::fprintf( stderr, "FAILED: %s\n", what ); } }
@@ -48,6 +51,9 @@ int main()
 
     { result_or_error<flag, empty_error> a = good_f(); check(  a.succeeded() && (*a).value , "compressed copy-init, value" ); }
     { result_or_error<flag, empty_error> a = bad_f (); check( !a.succeeded()               , "compressed copy-init, error" ); }
+
+    // The members of the value are reachable through ->.
+    check( good_p()->second == 2, "member access" );
 
     // A failure that is not retrieved still throws.
     bool thrown{ false };

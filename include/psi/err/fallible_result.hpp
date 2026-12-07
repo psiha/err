@@ -170,7 +170,7 @@ public:
         detail::fallible_result_sanitizer::remove_instance( result_or_error_.inspected_ );
     #endif
         result_or_error_.throw_if_uninspected_error();
-        BOOST_ASSUME( result_or_error_.inspected_ );
+        BOOST_ASSUME( result_or_error_.inspected_ ); // see throw_if_error()
     }
 
     // Due to rules regarding NRVO, over which a programmer has no control,
@@ -196,7 +196,7 @@ public:
     operator Result                         &&() &&          { return std::move( result() ); }
 
     Result && operator *  () && { return  result(); }
-    Result *  operator -> () && { return &result(); }
+    Result *  operator -> () && { Result && result{ this->result() }; return std::addressof( result ); }
 
     explicit operator bool() && noexcept { return static_cast<bool>( result_or_error_ ); }
 

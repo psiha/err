@@ -80,3 +80,40 @@ else()
     target_compile_options( err_layout_test PRIVATE -Wall -Wextra -Werror )
 endif()
 add_test( NAME err_layout_test COMMAND err_layout_test )
+
+# A failed result throws its error once (on conversion or when discarded); a succeeded, an
+# inspected and an ignored one do not.
+add_executable( err_throw_test throw_test.cpp )
+target_link_libraries( err_throw_test PRIVATE psi_err )
+if ( MSVC )
+    target_compile_options( err_throw_test PRIVATE /W4 /WX )
+else()
+    target_compile_options( err_throw_test PRIVATE -Wall -Wextra -Werror )
+endif()
+add_test( NAME err_throw_test COMMAND err_throw_test )
+
+# A failed result nobody examined, destroyed while another exception is in flight: the
+# 'compressed' form drops its error, the others terminate the program.
+add_executable( err_unwinding_test unwinding_test.cpp )
+target_link_libraries( err_unwinding_test PRIVATE psi_err )
+add_test( NAME err_unwinding_test           COMMAND err_unwinding_test        )
+add_test( NAME err_unwinding_terminate_test COMMAND err_unwinding_test result )
+add_test( NAME err_unwinding_void_test      COMMAND err_unwinding_test void   )
+
+# Checks on the optimised LLVM IR of small callers (so with Clang only, and not when the build is
+# instrumented):
+#  - a caller that leaves a failure to be thrown needs no unwind cleanup for the fallible_result,
+#  - a caller of a function that returns its fallible_result in registers keeps it there.
+if ( CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT MSVC AND NOT CMAKE_CXX_FLAGS MATCHES "-fsanitize|-fprofile|-fcoverage" )
+    function( err_codegen_test name source forbidden )
+        add_library( ${name}_probe OBJECT ${source} )
+        target_link_libraries( ${name}_probe PRIVATE psi_err )
+        target_compile_options( ${name}_probe PRIVATE -O2 -DNDEBUG -S -emit-llvm -Wno-unused-command-line-argument )
+        add_test( NAME ${name} COMMAND ${CMAKE_COMMAND} -DIR=$<TARGET_OBJECTS:${name}_probe> "-DFORBIDDEN=${forbidden}" -P "${CMAKE_CURRENT_SOURCE_DIR}/codegen/check_ir.cmake" )
+    endfunction()
+
+    err_codegen_test( err_codegen_unwind_test codegen/throwing_callers.cpp "landingpad;cleanuppad; invoke " )
+    if ( CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|aarch64|arm64" AND NOT WIN32 )
+        err_codegen_test( err_codegen_register_test codegen/register_callers.cpp "alloca %.class.psi::err" )
+    endif()
+endif()

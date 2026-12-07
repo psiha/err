@@ -1,0 +1,11 @@
+# Fails when the LLVM IR file ${IR} matches one of the regular expressions in the ${FORBIDDEN} list.
+file( READ "${IR}" ir )
+string( FIND "${ir}" "define " probe )
+if ( probe EQUAL -1 )
+    message( FATAL_ERROR "${IR} is not LLVM IR" )
+endif()
+foreach ( construct ${FORBIDDEN} )
+    if ( ir MATCHES "${construct}" )
+        message( FATAL_ERROR "'${construct}' found in ${IR}" )
+    endif()
+endforeach()
