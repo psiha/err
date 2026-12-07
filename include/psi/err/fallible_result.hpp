@@ -189,7 +189,10 @@ public:
     result_or_error<Result, Error> as_result_or_error() && noexcept { BOOST_ASSUME( !result_or_error_.inspected_ ); std::move( *this ).ignore_failure(); return std::move( result_or_error_ ); }
     result_or_error<Result, Error> operator()        () && noexcept { return std::move( *this ).as_result_or_error(); }
 
-    operator result_or_error<Result, Error> &&() && noexcept { return std::move( *this ).as_result_or_error(); }
+    // By value, so that both result_or_error<R, E> a = f(); and result_or_error<R, E> && a = f();
+    // work: the returned prvalue is materialised/elided directly into its destination, so neither
+    // a dangling reference nor the (non-public) result_or_error move constructor is involved.
+    operator result_or_error<Result, Error>   () && noexcept { return std::move( *this ).as_result_or_error(); }
     operator Result                         &&() &&          { return std::move( result() ); }
 
     Result && operator *  () && { return  result(); }
@@ -290,7 +293,7 @@ public:
     fallible_result propagate() noexcept( std::is_nothrow_move_constructible_v<result> ) { return std::move( *this ); }
 
     result operator()() && noexcept { return std::move( *this ); }
-    operator result &&() && noexcept { return std::move( void_or_error_ ); }
+    operator result  () && noexcept { return std::move( void_or_error_ ); }
 
     bool succeeded() && noexcept { return void_or_error_.succeeded(); }
 
@@ -300,7 +303,7 @@ public:
 
 private: // see not for propagate()
     fallible_result( fallible_result && __restrict other ) noexcept( std::is_nothrow_move_constructible_v<result> )
-        : void_or_error_( std::move( other ).operator result &&() )
+        : void_or_error_( std::move( other ).operator result() )
     {
 #   ifndef NDEBUG
         BOOST_ASSERT( !other.moved_from_ );

@@ -31,6 +31,16 @@ else()
 endif()
 add_test( NAME err_warning_free_test COMMAND err_warning_free_test )
 
+# Converting a returned fallible_result to a result_or_error must be warning-free and valid.
+add_executable( err_conversion_test conversion_test.cpp )
+target_link_libraries( err_conversion_test PRIVATE psi_err )
+if ( MSVC )
+    target_compile_options( err_conversion_test PRIVATE /W4 /WX )
+else()
+    target_compile_options( err_conversion_test PRIVATE -Wall -Wextra -Werror )
+endif()
+add_test( NAME err_conversion_test COMMAND err_conversion_test )
+
 # The opt-in misuse check keeps working (Debug builds only).
 if ( NOT CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel|RelWithDebInfo)$" AND NOT CMAKE_CONFIGURATION_TYPES )
     add_executable( err_sanitizer_test exception_test.cpp )
