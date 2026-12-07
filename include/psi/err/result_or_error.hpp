@@ -98,10 +98,16 @@ namespace detail
 
     // A Source becomes the Result or the Error by the better match; when both match equally
     // well the constructors are ambiguous and the call is ill-formed.
+    // A fallible_result is neither: it is the result_or_error itself (see moved_fallible_result).
     template <typename Result, typename Error, typename Source>
-    concept initialises_result = init_rank<Result, Source> < 3 && init_rank<Result, Source> <= init_rank<Error , Source>;
+    concept initialises_result = !std::is_same_v<std::remove_cvref_t<Source>, fallible_result<Result, Error>> && init_rank<Result, Source> < 3 && init_rank<Result, Source> <= init_rank<Error , Source>;
     template <typename Result, typename Error, typename Source>
-    concept initialises_error  = init_rank<Error , Source> < 3 && init_rank<Error , Source> <= init_rank<Result, Source>;
+    concept initialises_error  = !std::is_same_v<std::remove_cvref_t<Source>, fallible_result<Result, Error>> && init_rank<Error , Source> < 3 && init_rank<Error , Source> <= init_rank<Result, Source>;
+
+    // The returned fallible_result, an rvalue, from which a result_or_error object is made by
+    // moving the result or the error out of it. Only that exact type: nothing converts to it.
+    template <typename Source, typename Result, typename Error>
+    concept moved_fallible_result = std::is_same_v<Source, fallible_result<Result, Error>>;
 
     // Marks a result as inspected when the scope is left, also when an exception leaves it.
     // A fallible_result that throws its error is still alive while the exception leaves the
@@ -135,6 +141,8 @@ public:
 
     result_or_error( Result && result ) : result_( std::forward< Result >( result ) ), succeeded_( true  ), inspected_( false ) {}
     result_or_error( Error  && error  ) : error_ ( std::forward< Error  >( error  ) ), succeeded_( false ), inspected_( false ) {}
+    template <detail::moved_fallible_result<Result, Error> Source>
+    result_or_error( Source && fallible ) noexcept( std::is_nothrow_move_constructible_v<Result> && std::is_nothrow_move_constructible_v<Error> ) : result_or_error( static_cast<result_or_error &&>( fallible ) ) {}
     result_or_error( result_or_error const & ) = delete;
 
 BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
@@ -265,8 +273,10 @@ protected:
             std::is_nothrow_move_constructible_v<Result> &&
             std::is_nothrow_move_constructible_v<Error >
         )
-        : succeeded_( other.succeeded() ), inspected_( false )
+        : succeeded_( other.succeeded_ ), inspected_( false )
     {
+        // A result_or_error made from a returned fallible_result leaves that temporary inspected, so it does not throw.
+        other.inspected_ = true;
         /// \note MSVC14 still cannot 'see through' placement new and inserts
         /// braindead branching code so we help it with assume statements.
         ///                                   (18.05.2015.) (Domagoj Saric)
@@ -322,10 +332,13 @@ class [[ nodiscard, PSI_ERR_TRIVIAL_ABI ]] result_or_error<Result, Error>
 {
 public:
     template <typename Source>
+    requires( !std::is_same_v<std::remove_cvref_t<Source>, fallible_result<Result, Error>> )
     result_or_error( Source && result ) noexcept( std::is_nothrow_constructible_v<Result, Source &&> )
         :
         result_{ std::forward<Source>( result ) }, inspected_{ false }
     {}
+    template <detail::moved_fallible_result<Result, Error> Source>
+    result_or_error( Source && fallible ) noexcept( std::is_nothrow_move_constructible_v<Result> ) : result_or_error( static_cast<result_or_error &&>( fallible ) ) {}
     result_or_error( result_or_error const & ) = delete;
 
 #if 0 // disabled
@@ -435,7 +448,7 @@ class [[ nodiscard, PSI_ERR_TRIVIAL_ABI ]] result_or_error<void, Error>
 {
 public:
     template <typename Source>
-    requires( !std::is_same_v<Source, fallible_result<void, Error>> )
+    requires( !std::is_same_v<std::remove_cvref_t<Source>, fallible_result<void, Error>> )
     BOOST_ATTRIBUTES( BOOST_COLD )
     result_or_error( Source && __restrict error )
         noexcept( std::is_nothrow_constructible_v<Error, Source &&> )
@@ -443,6 +456,8 @@ public:
         error_{ std::forward<Source>( error ) }, succeeded_{ false }, inspected_{ false } 
     {}
     result_or_error( no_err_t ) noexcept : succeeded_{ true }, inspected_{ false } {}
+    template <detail::moved_fallible_result<void, Error> Source>
+    result_or_error( Source && fallible ) noexcept( std::is_nothrow_move_constructible_v<Error> ) : result_or_error( static_cast<result_or_error &&>( fallible ) ) {}
     result_or_error( result_or_error const & ) = delete;
     BOOST_ATTRIBUTES( BOOST_MINSIZE )
     ~result_or_error() noexcept( std::is_nothrow_destructible_v<Error> )
@@ -526,8 +541,10 @@ private:
 
 protected:
     result_or_error( result_or_error && __restrict other ) noexcept( std::is_nothrow_move_constructible_v<Error> )
-        : succeeded_( other.succeeded() ), inspected_( false )
+        : succeeded_( other.succeeded_ ), inspected_( false )
     {
+        // A result_or_error made from a returned fallible_result leaves that temporary inspected, so it does not throw.
+        other.inspected_ = true;
         if ( !succeeded_ ) [[ unlikely ]]
         {
             auto const ptr( new ( &error_ ) Error ( std::move( other.error_ ) ) );

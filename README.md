@@ -10,7 +10,7 @@ Unfortunately, the way it was finally implemented, std::error_code did not quite
 Enter _psi::err_: 'result objects' (as opposed to just result or error *codes*) which can be examined and branched upon (like with traditional result codes) or left unexamined to self-throw if they contain a failure result (i.e. unlike traditional result codes, they cannot be accidentally ignored). Thanks to latest C++ language features (such as r-value member function overloads) incorrect usage (that could otherwise for example lead to a result object destructor throwing during a stack-unwind) can be disallowed/detected at compile time.
 
 
-A returned `fallible_result` is a single-use rvalue: it converts to its value (throwing on failure), to a `result_or_error` (`result_or_error<R, E> a = f();`) for later inspection, or can be tested in place with `f().succeeded()` (an rvalue-only `fallible_result` cannot be passed to macros such as gtest's `ASSERT_TRUE` that take an lvalue reference: use `.succeeded()`).
+A returned `fallible_result` is a single-use rvalue: it converts to its value (throwing on failure), is saved for later inspection as a `result_or_error` (it is one: `result_or_error<R, E> && a = f();` binds to the returned object itself, so nothing is moved, while `result_or_error<R, E> a = f();` and `auto a{ f().as_result_or_error() };` move the value or the error into a separate object; the reference pays off when those are expensive to move), or can be tested in place with `f().succeeded()` (an rvalue-only `fallible_result` cannot be passed to macros such as gtest's `ASSERT_TRUE` that take an lvalue reference: use `.succeeded()`).
 
 Err specific Boost.Devel discussion(s):
 * http://boost.2283326.n4.nabble.com/err-RFC-td4681600.html
