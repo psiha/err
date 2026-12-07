@@ -59,3 +59,14 @@ else()
     target_compile_options( err_inspected_test PRIVATE -Wall -Wextra -Werror -O2 -fno-inline )
 endif()
 add_test( NAME err_inspected_test COMMAND err_inspected_test )
+
+# A value converts to the Result or the Error by the better match (an aggregate Error must not
+# make an int ambiguous); only a truly ambiguous value is rejected.
+add_executable( err_construction_test construction_test.cpp )
+target_link_libraries( err_construction_test PRIVATE psi_err )
+if ( MSVC )
+    target_compile_options( err_construction_test PRIVATE /W4 /WX )
+else()
+    target_compile_options( err_construction_test PRIVATE -Wall -Wextra -Werror )
+endif()
+add_test( NAME err_construction_test COMMAND err_construction_test )

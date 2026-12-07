@@ -80,6 +80,30 @@ bool constexpr compressed_result_error_variant
 template <class Result, class Error>
 class fallible_result;
 
+namespace detail
+{
+    // How directly a Source initialises T:
+    //  0 - it is a T,
+    //  1 - it converts implicitly to a T,
+    //  2 - only direct-initialisation works (explicit constructors, C++20 parenthesised
+    //      aggregate initialisation: Failure{ int, char const * } is constructible from an int),
+    //  3 - it does not initialise a T.
+    template <typename T, typename Source>
+    int constexpr init_rank
+    {
+        !std::is_constructible_v<T, Source>            ? 3 :
+         std::is_same_v<std::remove_cvref_t<Source>, T> ? 0 :
+         std::is_convertible_v<Source, T>               ? 1 : 2
+    };
+
+    // A Source becomes the Result or the Error by the better match; when both match equally
+    // well the constructors are ambiguous and the call is ill-formed.
+    template <typename Result, typename Error, typename Source>
+    concept initialises_result = init_rank<Result, Source> < 3 && init_rank<Result, Source> <= init_rank<Error , Source>;
+    template <typename Result, typename Error, typename Source>
+    concept initialises_error  = init_rank<Error , Source> < 3 && init_rank<Error , Source> <= init_rank<Result, Source>;
+} // namespace detail
+
 template <class Result, class Error>
 class [[ nodiscard, PSI_ERR_TRIVIAL_ABI ]] result_or_error
 {
@@ -94,8 +118,8 @@ public:
     /// result' constructor is invoked.
     ///                                       (17.02.2016.) (Domagoj Saric)
     // todo: variadic arguments
-    template <typename Source> requires std::is_constructible_v<Result, Source &&>                                result_or_error( Source && __restrict result ) noexcept( std::is_nothrow_constructible_v<Result, Source &&> ) : succeeded_( true  ), inspected_( false ), result_( std::forward<Source>( result ) ) {}
-    template <typename Source> requires std::is_constructible_v<Error , Source &&> BOOST_ATTRIBUTES( BOOST_COLD ) result_or_error( Source && __restrict error  ) noexcept( std::is_nothrow_constructible_v<Error , Source &&> ) : succeeded_( false ), inspected_( false ), error_ ( std::forward<Source>( error  ) ) {}
+    template <typename Source> requires detail::initialises_result<Result, Error, Source &&>                                result_or_error( Source && __restrict result ) noexcept( std::is_nothrow_constructible_v<Result, Source &&> ) : succeeded_( true  ), inspected_( false ), result_( std::forward<Source>( result ) ) {}
+    template <typename Source> requires detail::initialises_error <Result, Error, Source &&> BOOST_ATTRIBUTES( BOOST_COLD ) result_or_error( Source && __restrict error  ) noexcept( std::is_nothrow_constructible_v<Error , Source &&> ) : succeeded_( false ), inspected_( false ), error_ ( std::forward<Source>( error  ) ) {}
 
     result_or_error( Result && result ) : succeeded_( true  ), inspected_( false ), result_( std::forward< Result >( result ) ) {}
     result_or_error( Error  && error  ) : succeeded_( false ), inspected_( false ), error_ ( std::forward< Error  >( error  ) ) {}
