@@ -43,6 +43,14 @@ namespace
     fallible_result<int , error_type> relayed  (                                     ) { return good().propagate();     }
     result_or_error<int , error_type> relayed_r(                                     ) { return good()().propagate();   }
 
+    // The macros end the function with the error of a failed call, and continue it after a succeeded one.
+    int after_call{ 0 };
+    fallible_result<void, error_type> propagating    ( bool const fail ) { PSI_ERR_PROPAGATE_FAILURE( fail ? bad  ()   : good  ()   ) ++after_call; return no_err; }
+    result_or_error<int , error_type> propagating_v  ( bool const fail ) { PSI_ERR_PROPAGATE_FAILURE( fail ? bad_v()   : good_v()   ) ++after_call; return 1;      }
+    result_or_error<int , error_type> propagating_roe( bool const fail ) { PSI_ERR_PROPAGATE_FAILURE( fail ? bad  ()() : good  ()() ) ++after_call; return 2;      }
+    fallible_result<long, error_type> saving         ( bool const fail ) { PSI_ERR_SAVE_RESULT_OR_PROPAGATE_FAILURE( value, fail ? bad() : good() ) ++after_call; return *value + 1L; }
+    fallible_result<void, empty_error> propagating_f ( bool const fail ) { PSI_ERR_PROPAGATE_FAILURE( fail ? bad_f()   : good_f()   ) ++after_call; return no_err; }
+
     int failures{ 0 };
     void check( bool const ok, char const * const what ) { if ( !ok ) { ++failures; std::fprintf( stderr, "FAILED: %s\n", what ); } }
 
@@ -57,6 +65,19 @@ namespace
 
 int main()
 {
+    { result_or_error<void, error_type > a = propagating    ( true  ); check( !a && a.error().code == 7 , "propagated"                       ); }
+    { result_or_error<int , error_type > a = propagating_v  ( true  ); check( !a && a.error().code == 7 , "propagated from void"             ); }
+    { result_or_error<int , error_type > a = propagating_roe( true  ); check( !a && a.error().code == 7 , "propagated from a result_or_error"); }
+    { result_or_error<long, error_type > a = saving         ( true  ); check( !a && a.error().code == 7 , "propagated instead of saved"      ); }
+    { result_or_error<void, empty_error> a = propagating_f  ( true  ); check( !a                        , "propagated, compressed"           ); }
+    check( after_call == 0, "nothing runs after a failure" );
+    { result_or_error<void, error_type > a = propagating    ( false ); check(  a.succeeded()            , "not propagated"                       ); }
+    { result_or_error<int , error_type > a = propagating_v  ( false ); check(  a && *a == 1             , "not propagated from void"             ); }
+    { result_or_error<int , error_type > a = propagating_roe( false ); check(  a && *a == 2             , "not propagated from a result_or_error"); }
+    { result_or_error<long, error_type > a = saving         ( false ); check(  a && *a == 43            , "saved"                                ); }
+    { result_or_error<void, empty_error> a = propagating_f  ( false ); check(  a.succeeded()            , "not propagated, compressed"           ); }
+    check( after_call == 5, "everything runs after a success" );
+
     { result_or_error<int, error_type>    a = good(); check(  a.succeeded() && *a == 42            , "copy-init, value"         ); }
     { result_or_error<int, error_type>    a = bad (); check( !a.succeeded() && a.error().code == 7 , "copy-init, error"         ); }
     { result_or_error<int, error_type> && a = good(); check(  a.succeeded() && *a == 42            , "reference binding, value" ); }
