@@ -291,7 +291,7 @@ public:
         BOOST_ASSUME( !this->inspected_ );
     }
 
-    BOOST_OPTIMIZE_FOR_SIZE_BEGIN() PSI_RELEASE_FORCEINLINE
+    PSI_RELEASE_FORCEINLINE
     ~fallible_result() noexcept( false )
     {
 #   if PSI_ERR_FALLIBLE_RESULT_SANITIZER
@@ -304,7 +304,6 @@ public:
         result::throw_if_uninspected_error();
         BOOST_ASSUME( this->inspected_ );
     }
-    BOOST_OPTIMIZE_FOR_SIZE_END()
 
     // see the note in the main template
     fallible_result propagate() noexcept( std::is_nothrow_move_constructible_v<result> ) { return std::move( *this ); }

@@ -145,7 +145,6 @@ public:
     result_or_error( Source && fallible ) noexcept( std::is_nothrow_move_constructible_v<Result> && std::is_nothrow_move_constructible_v<Error> ) : result_or_error( static_cast<result_or_error &&>( fallible ) ) {}
     result_or_error( result_or_error const & ) = delete;
 
-BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
     BOOST_ATTRIBUTES( BOOST_MINSIZE )
     ~result_or_error() noexcept( std::is_nothrow_destructible_v<Result> && std::is_nothrow_destructible_v<Error> )
     {
@@ -165,7 +164,6 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
         if ( BOOST_LIKELY( succeeded_ ) ) result_.~Result();
         else                              error_ .~Error ();
     };
-BOOST_OPTIMIZE_FOR_SIZE_END()
 
     // See the note for propagate in fallible_result. For result_or_error the
     // unexpected/buggy behaviour NRVO may manifest is:
@@ -200,8 +198,6 @@ BOOST_OPTIMIZE_FOR_SIZE_END()
     // Not BOOST_ASSUME( succeeded() ): succeeded() writes inspected_, and an assumption that
     // has a side effect is discarded by the compiler (-Wassume).
     Result && assume_succeeded() && noexcept { inspected_ = true; BOOST_ASSUME( succeeded_ ); return std::move( result() ); }
-
-BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
 
     BOOST_ATTRIBUTES( BOOST_MINSIZE )
     void throw_if_error() BOOST_RESTRICTED_THIS
@@ -249,7 +245,6 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
         BOOST_ASSERT( !std::uncaught_exceptions() );
         return make_exception_ptr( std::move( error_ ) );
     }
-BOOST_OPTIMIZE_FOR_SIZE_END()
 
 private:
     // An Error that travels in registers together with the rest of the result is handed to the
@@ -367,7 +362,6 @@ public:
     // An assumption cannot call Result's operator bool (clang discards it as side-effecting).
     Result && assume_succeeded() && noexcept { inspected_ = true; if ( !static_cast<bool>( result_ ) ) BOOST_UNREACHABLE(); return std::move( result() ); }
 
-    BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
 #ifndef BOOST_NO_EXCEPTIONS //...mrmlj...kill this duplication with the unspecialized template...
     BOOST_ATTRIBUTES( BOOST_MINSIZE )
     void throw_if_error()
@@ -408,7 +402,6 @@ public:
         BOOST_ASSERT( !std::uncaught_exceptions() );
         return make_exception_ptr( error() );
     }
-    BOOST_OPTIMIZE_FOR_SIZE_END()
 
 private:
     // The Error is empty, so the function that throws it does not need the result.
@@ -483,7 +476,6 @@ public:
 
     void assume_succeeded() && noexcept { inspected_ = true; BOOST_ASSUME( succeeded_ ); }
 
-BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
 #ifndef BOOST_NO_EXCEPTIONS //...mrmlj...kill this duplication...
     BOOST_ATTRIBUTES( BOOST_MINSIZE )
     void throw_if_error()
@@ -523,7 +515,6 @@ BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
         BOOST_ASSERT( !std::uncaught_exceptions() );
         return make_exception_ptr( error() );
     }
-BOOST_OPTIMIZE_FOR_SIZE_END()
 
 private:
     // See the generic version.

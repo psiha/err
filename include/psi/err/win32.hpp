@@ -40,8 +40,6 @@ namespace psi::err
 {
 //------------------------------------------------------------------------------
 
-BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
-
 // System Error Codes
 // https://msdn.microsoft.com/en-us/library/windows/desktop/ms681382(v=vs.85).aspx
 
@@ -101,8 +99,6 @@ std::system_error make_exception( last_win32_error const error )
     BOOST_ASSERT_MSG( error.value != last_win32_error::no_error, "Throwing on no error?" );
     return std::system_error( std::error_code( static_cast<int>( error.value ), std::system_category() ) );
 }
-
-BOOST_OPTIMIZE_FOR_SIZE_END()
 
 //------------------------------------------------------------------------------
 } // namespace psi::err

@@ -32,8 +32,6 @@ namespace psi::err
 {
 //------------------------------------------------------------------------------
 
-BOOST_OPTIMIZE_FOR_SIZE_BEGIN()
-
 ////////////////////////////////////////////////////////////////////////////////
 //
 // boost::err::make_exception()
@@ -104,8 +102,6 @@ __if_exists( std::_Xbad_alloc )
     inline void make_and_throw_exception<std::bad_alloc>() { std::_Xbad_alloc(); }
 }
 #endif // BOOST_MSVC
-
-BOOST_OPTIMIZE_FOR_SIZE_END()
 
 //------------------------------------------------------------------------------
 } // namespace psi::err
