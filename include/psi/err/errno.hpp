@@ -90,6 +90,12 @@ std::system_error BOOST_CC_REG make_exception( last_errno const error )
     BOOST_ASSERT_MSG( error.value != last_errno::no_error, "Throwing on no error?" );
     return std::system_error( std::error_code( error.value, std::generic_category() ) );
 }
+inline BOOST_ATTRIBUTES( BOOST_COLD )
+std::system_error BOOST_CC_REG make_exception( last_errno const error, char const * const context )
+{
+    BOOST_ASSERT_MSG( error.value != last_errno::no_error, "Throwing on no error?" );
+    return std::system_error( error.value, std::generic_category(), context );
+}
 #if defined( BOOST_MSVC )
 #   pragma warning( pop )
 #endif // BOOST_MSVC

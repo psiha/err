@@ -85,6 +85,11 @@ std::exception_ptr make_exception_ptr( Error && error ) { return std::make_excep
 
 namespace detail
 {
+    // Takes the error by value: a small one then travels in a register, and the caller need not have it in memory.
+    template <typename Error>
+    [[ noreturn ]] BOOST_ATTRIBUTES( BOOST_COLD ) BOOST_NOINLINE
+    void throw_with_context( Error error, char const * const context ) { throw_exception( make_exception( std::move( error ), context ) ); }
+
     template <typename Error>
     BOOST_ATTRIBUTES( BOOST_COLD )
     void conditional_throw( Error && error )

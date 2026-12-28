@@ -12,6 +12,10 @@ namespace
     struct wide_error { long long code; char const * what; }; // with wide below: a result that is returned in memory
     struct wide       { long long a, b, c, d; };
     struct empty_error {};
+    struct with_context { int code; std::string context; };
+    with_context make_exception( error_type  const error, char const * const context ) { return { error.code, context }; }
+    with_context make_exception( wide_error  const error, char const * const context ) { return { static_cast<int>( error.code ), context }; }
+    with_context make_exception( empty_error            , char const * const context ) { return { 7, context }; }
     struct flag // 'compressed' result_or_error: bool-convertible Result and an empty Error
     {
         flag() = default;
@@ -97,6 +101,25 @@ int main()
     check( !throws<wide_error   >( []{ auto const r{ large().as_result_or_error() }; (void) r.succeeded(); } ), "a saved failure does not throw" );
     check( !throws<counted_error>( []{ auto const r{ text ().as_result_or_error() }; (void) r.succeeded(); } ), "a saved text failure does not throw" );
     check( counted_error::live == 0, "every saved error object was destroyed" );
+
+    // throw_if_error( context ) throws make_exception( error, context ) and gives the value otherwise.
+    auto const throws_context
+    {
+        []( auto && action )
+        {
+            try { action(); } catch ( with_context const & exception ) { return exception.code == 7 && exception.context == "opening"; } catch ( ... ) {}
+            return false;
+        }
+    };
+    check( throws_context( []{ (void) small    ().throw_if_error( "opening" ); } ), "a failure throws with its context"                 );
+    check( throws_context( []{ (void) large    ().throw_if_error( "opening" ); } ), "a wide failure throws with its context"            );
+    check( throws_context( []{ (void) condition().throw_if_error( "opening" ); } ), "a compressed failure throws with its context"      );
+    check( throws_context( []{        nothing  ().throw_if_error( "opening" ); } ), "a void failure throws with its context"            );
+    check( throws_context( []{        nothing_e().throw_if_error( "opening" ); } ), "a void failure with an empty error throws with its context" );
+    fail = false;
+    check( small().throw_if_error( "opening" ) == 42 && large().throw_if_error( "opening" ).d == 4 && condition().throw_if_error( "opening" ).value, "a success gives its value" );
+    check( !throws_context( []{ nothing().throw_if_error( "opening" ); } ), "a void success does not throw" );
+    fail = true;
 
     // throw_if_error() counts as an inspection also when it throws.
     {

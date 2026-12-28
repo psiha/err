@@ -101,6 +101,12 @@ std::system_error make_exception( last_win32_error const error )
     BOOST_ASSERT_MSG( error.value != last_win32_error::no_error, "Throwing on no error?" );
     return std::system_error( std::error_code( static_cast<int>( error.value ), std::system_category() ) );
 }
+inline BOOST_ATTRIBUTES( BOOST_COLD )
+std::system_error make_exception( last_win32_error const error, char const * const context )
+{
+    BOOST_ASSERT_MSG( error.value != last_win32_error::no_error, "Throwing on no error?" );
+    return std::system_error( static_cast<int>( error.value ), std::system_category(), context );
+}
 
 BOOST_OPTIMIZE_FOR_SIZE_END()
 
