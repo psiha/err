@@ -576,11 +576,14 @@ template <typename Result, typename Error> bool operator==( result_or_error<Resu
 template <typename Result, typename Error> bool operator!=( result_or_error<Result, Error> const & result, no_err_t ) noexcept { return !result.succeeded(); }
 template <typename Result, typename Error> bool operator!=( result_or_error<Result, Error> const & result, an_err_t ) noexcept { return  result.succeeded(); }
 
+// Return the error of a failed call from the calling function, whose return type must be constructible from (a copy of)
+// that error. The expression is a call returning a fallible_result or a result_or_error; the second macro saves it as a
+// result_or_error with the given name.
 #define PSI_ERR_PROPAGATE_FAILURE( expression ) \
-    { auto const result( expression ); if ( !result ) result.error(); }
+    { PSI_ERR_SAVE_RESULT_OR_PROPAGATE_FAILURE( psi_err_propagated_result, expression ) }
 
 #define PSI_ERR_SAVE_RESULT_OR_PROPAGATE_FAILURE( result, expression ) \
-    auto result( expression ); if ( !result ) result.error();
+    ::psi::err::result_or_error result = expression; if ( !result ) return result.error();
 
 //------------------------------------------------------------------------------
 } // namespace psi::err

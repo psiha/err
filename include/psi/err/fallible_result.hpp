@@ -89,8 +89,11 @@ namespace psi::err
 ///   before leaving the current scope (or an exception has been thrown by '3rd
 ///   party code')
 /// * multiple live fallible_results -> multiple possibly throwing destructors
-///   -> possible std::terminate call - we can workaround it by making the
-///   destructors throw only if !std::uncaught_exception(). [2]
+///   -> possible std::terminate call. Only the 'compressed' form (a bool
+///   convertible Result with an empty Error) does not throw while another
+///   exception is in flight: it drops its error instead. [2] The other forms
+///   throw during the unwinding and the program terminates (see
+///   test/unwinding_test.cpp).
 /// <BR>
 /// [1] One exception, for obvious reasons, are void functions (returning
 /// fallible_result<void, err_t>). For this reason the fallible_result<void>
@@ -386,6 +389,9 @@ private:
     bool moved_from_{ false };
 #endif
 }; // class fallible_result<void, Error>
+
+// result_or_error saved = f(); for an f() that returns a fallible_result.
+template <typename Result, typename Error> result_or_error( fallible_result<Result, Error> && ) -> result_or_error<Result, Error>;
 
 
 template <typename Result, typename Error> bool operator==( fallible_result<Result, Error> && result, no_err_t ) noexcept { return  std::move( result ).succeeded(); }
