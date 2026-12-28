@@ -36,6 +36,21 @@ int main()
 {
     try
     {
+        (void) fails().throw_if_error( "opening the log" );
+        std::fprintf( stderr, "nothing was thrown with a context\n" );
+        return 1;
+    }
+    catch ( std::system_error const & e )
+    {
+        if ( e.code().value() != code || e.code().category() != category() || !std::string( e.what() ).starts_with( "opening the log" ) )
+        {
+            std::fprintf( stderr, "wrong error with a context: %d %s\n", e.code().value(), e.what() );
+            return 1;
+        }
+    }
+
+    try
+    {
         (void) *fails(); // reading the value of a failed result throws
     }
     catch ( std::system_error const & e )

@@ -8,6 +8,9 @@ namespace codegen_probe
     struct wide_error { long long code; char const * what; };
     struct wide       { long long a, b, c, d; }; // returned in memory
     struct empty_error {};
+    int make_exception( error_type , char const * context ) noexcept;
+    int make_exception( wide_error , char const * context ) noexcept;
+    int make_exception( empty_error, char const * context ) noexcept;
     struct flag // 'compressed' result_or_error: bool-convertible Result and an empty Error
     {
         flag() = default;
@@ -31,4 +34,8 @@ namespace codegen_probe
     int       discard_small    () { small  (); return 1;                           }
     int       discard_large    () { large  (); return 1;                           }
     int       discard_nothing  () { nothing(); return 1;                           }
+    int       context_small    () { return small().throw_if_error( "small" );          }
+    long long context_large    () { return large().throw_if_error( "large" ).d;        }
+    bool      context_condition() { return condition().throw_if_error( "condition" );  }
+    int       context_nothing  () { nothing().throw_if_error( "nothing" ); return 1;   }
 } // namespace codegen_probe

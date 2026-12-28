@@ -211,6 +211,20 @@ public:
 
     explicit operator bool() && noexcept { return base::succeeded(); }
 
+    /// \brief The Result, or an exception that also says what was being done:
+    /// make_exception( error, context ), e.g. a std::system_error whose what() begins with context.
+    /// Everything but the test is out of line, and nothing is left for the destructor to test.
+    PSI_RELEASE_FORCEINLINE
+    Result throw_if_error( char const * const context ) &&
+    {
+        if ( !base::succeeded() ) [[ unlikely ]]
+        {
+            detail::inspected_on_scope_exit const mark{ this->inspected_ };
+            detail::throw_with_context<Error>( base::error(), context );
+        }
+        return static_cast<Result &&>( this->result_ );
+    }
+
     // Mirrors fallible_result<void, Error>::succeeded() below - required by the free
     // operator==/!= overloads at the bottom of this file, which are written generically over
     // every Result (void included) and therefore need this member on both specialisations.
@@ -315,6 +329,17 @@ public:
     bool succeeded() && noexcept { return result::succeeded(); }
 
     explicit operator bool() && noexcept { return std::move( *this ).succeeded(); }
+
+    // see the note in the main template
+    PSI_RELEASE_FORCEINLINE
+    void throw_if_error( char const * const context ) &&
+    {
+        if ( !result::succeeded() ) [[ unlikely ]]
+        {
+            detail::inspected_on_scope_exit const mark{ this->inspected_ };
+            detail::throw_with_context<Error>( result::error(), context );
+        }
+    }
 
     void ignore_failure() && noexcept { std::move( *this ).succeeded(); }
 
